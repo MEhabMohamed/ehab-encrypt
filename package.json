@@ -25,7 +25,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test --test-concurrency=1 test/",
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.ts\"",
     "bench": "node bench/compare-bcrypt.mjs",
     "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },

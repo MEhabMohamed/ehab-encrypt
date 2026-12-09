@@ -44,9 +44,13 @@ test('publish.yml publish job gates on v* tags, checks version, and supports OID
 
 test('package.json defines repository.url matching GitHub remote for npm --provenance', () => {
   const pkgUrl = new URL('../package.json', import.meta.url);
-  const pkg = JSON.parse(readFileSync(pkgUrl, 'utf8')) as { repository?: { type?: string; url?: string } };
+  const pkg = JSON.parse(readFileSync(pkgUrl, 'utf8')) as {
+    repository?: { type?: string; url?: string };
+    scripts?: { test?: string };
+  };
   assert.deepEqual(pkg.repository, {
     type: 'git',
     url: 'git+https://github.com/MEhabMohamed/ehab-encrypt.git',
   });
+  assert.match(pkg.scripts?.test ?? '', /"test\/\*\*\/\*\.test\.ts"/, 'Node 22/24 require a quoted glob, not bare test/');
 });

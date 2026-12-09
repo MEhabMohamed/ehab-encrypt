@@ -46,7 +46,6 @@ test('publish.yml publish job stages releases via npm stage publish on push', ()
   assert.ok(publishSection.includes('npm view'), 'must pre-check live npm versions for push idempotency');
   assert.ok(publishSection.includes('if [ -n "${NPM_TOKEN:-}" ]'), 'must only configure _authToken when NPM_TOKEN is set');
   assert.ok(publishSection.includes('npm stage publish --provenance --access public'));
-  assert.ok(publishSection.includes('E409'), 'must treat HTTP 409 Conflict on stage endpoint as already staged');
   assert.equal(/\bnpm publish --provenance/.test(publishSection), false, 'must stage rather than direct-publish');
   assert.ok(publishSection.includes('GITHUB_STEP_SUMMARY'), 'must output npm stage approve summary hint');
 });

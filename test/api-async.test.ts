@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { calibrate, compare, compareSync, hash, hashSync } from '../src/index.ts';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const FAST = { m: 10, t: 1, d: 1 } as const;
 
@@ -32,6 +34,18 @@ test('async errors reject with the same error type', async () => {
   await assert.rejects(compare('pw', 'garbage'), TypeError);
   await assert.rejects(hash('pw', { m: 99 }), RangeError);
   await assert.rejects(hash('a'.repeat(5000), FAST), RangeError);
+});
+
+test('async API works when the host process was started with --input-type', () => {
+  const entry = new URL('../src/index.ts', import.meta.url).href;
+  const script = `import { hash, compare } from ${JSON.stringify(entry)};
+    const h = await hash('pw', { m: 10, t: 1, d: 1 });
+    console.log(await compare('pw', h));`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: fileURLToPath(new URL('..', import.meta.url)),
+    encoding: 'utf8',
+  });
+  assert.equal(out.trim(), 'true');
 });
 
 test('calibrate returns valid parameters and a measured time', () => {

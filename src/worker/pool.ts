@@ -67,7 +67,11 @@ export class WorkerPool {
   }
 
   #spawn(): Slot {
-    const worker = new Worker(WORKER_URL);
+    const worker = new Worker(WORKER_URL, {
+      // The worker only loads this package and Node built-ins, so it needs none
+      // of the host's CLI flags; inheriting them breaks e.g. `--input-type`.
+      execArgv: [],
+    });
     const slot: Slot = { worker, current: undefined };
     worker.unref();
     worker.on('message', (reply: Reply) => {

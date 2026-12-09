@@ -1,11 +1,11 @@
 import { validatePepper, validateParams, type Params, type Pepper } from './core/derive.ts';
 
 /**
- * Default cost: 2^13 KiB = 8 MiB of memory, 2 mixing rounds, 3 dependencies per block.
- * Chosen from benchmarks (see README) so one hash takes a few hundred milliseconds
- * on a typical developer machine. Use `calibrate()` to tune for your hardware.
+ * Default cost: 2^12 KiB = 4 MiB of memory (1000x bcrypt's ~4 KiB), 2 mixing
+ * rounds, 3 dependencies per block. Measured at ~450 ms per hash on the
+ * reference dev machine (Node 26, see README). Use `calibrate()` to tune.
  */
-export const DEFAULTS: Params = Object.freeze({ m: 13, t: 2, d: 3 });
+export const DEFAULTS: Params = Object.freeze({ m: 12, t: 2, d: 3 });
 
 /** Options for `hash` / `hashSync` / `needsRehash`. */
 export interface HashOptions {

@@ -41,7 +41,7 @@
     "memory-hard",
     "kdf"
   ],
-  "author": "Ehab",
+  "author": "Mohamed Ehab",
   "license": "MIT",
   "devDependencies": {
     "@types/node": "^26.6.11",

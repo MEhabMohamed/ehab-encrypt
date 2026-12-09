@@ -9,12 +9,16 @@ const FAST = { m: 10, t: 1, d: 1 } as const;
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ENTRY = new URL('../src/index.ts', import.meta.url).href;
 
-const runSub = (code: string): string =>
-  execFileSync(process.execPath, ['--input-type=module', '-e', code], {
+const runSub = (code: string): string => {
+  const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1' };
+  delete env.FORCE_COLOR;
+  return execFileSync(process.execPath, ['--input-type=module', '-e', code], {
     cwd: ROOT,
     encoding: 'utf8',
     timeout: 2500,
+    env,
   }).trim();
+};
 
 test('calibrate rejects Infinity, NaN, and non-positive targets', () => {
   const out = runSub(`import { calibrate } from ${JSON.stringify(ENTRY)};

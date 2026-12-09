@@ -41,9 +41,12 @@ test('async API works when the host process was started with --input-type', () =
   const script = `import { hash, compare } from ${JSON.stringify(entry)};
     const h = await hash('pw', { m: 10, t: 1, d: 1 });
     console.log(await compare('pw', h));`;
+  const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1' };
+  delete env.FORCE_COLOR;
   const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
     cwd: fileURLToPath(new URL('..', import.meta.url)),
     encoding: 'utf8',
+    env,
   });
   assert.equal(out.trim(), 'true');
 });

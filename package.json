@@ -1,0 +1,51 @@
+{
+  "name": "ehab-encrypt",
+  "version": "0.1.0",
+  "description": "Memory-hard, post-quantum-minded password hashing for Node.js: Balloon hashing over SHAKE256 with a bcrypt-style API.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "SECURITY.md",
+    "LICENSE",
+    "docs/ALGORITHM.md",
+    "docs/LINEAGE.md"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test --test-concurrency=1 test/",
+    "bench": "node bench/compare-bcrypt.mjs",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "keywords": [
+    "password",
+    "hash",
+    "bcrypt",
+    "argon2",
+    "balloon",
+    "shake256",
+    "sha3",
+    "post-quantum",
+    "memory-hard",
+    "kdf"
+  ],
+  "author": "Ehab",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "bcrypt": "^6.0.0",
+    "typescript": "^7.0.2"
+  }
+}

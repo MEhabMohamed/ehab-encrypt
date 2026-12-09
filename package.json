@@ -1,6 +1,6 @@
 {
   "name": "ehab-encrypt",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Memory-hard, post-quantum-minded password hashing for Node.js: Balloon hashing over SHAKE256 with a bcrypt-style API.",
   "type": "module",
   "main": "./dist/index.js",

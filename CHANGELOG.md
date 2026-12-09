@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2 — 2026-12-09
+
+- Switch GitHub Actions release pipeline (`.github/workflows/publish.yml`) to automated `npm stage publish --provenance --access public` on push with deferred 2FA approval (`npm stage approve`).
+
 ## 0.1.1 — 2026-12-09
 
 - Harden `WorkerPool` recovery, DataCloneError handling, and main-thread validation (`calibrate`, `compareSync`, prototype-safe pepper lookup).

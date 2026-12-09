@@ -1,4 +1,4 @@
-name: CI & Publish
+name: CI & Stage Publish
 
 on:
   push:
@@ -9,14 +9,13 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-
 jobs:
   test:
     name: Test (${{ matrix.os }}, Node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
+    concurrency:
+      group: ${{ github.workflow }}-test-${{ github.ref }}
+      cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
     strategy:
       fail-fast: false
       matrix:
@@ -25,6 +24,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js ${{ matrix.node }}
         uses: actions/setup-node@v4
@@ -61,16 +62,21 @@ jobs:
         run: npm pack --dry-run
 
   publish:
-    name: Publish to npm
+    name: Stage package on npm
     needs: test
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/v1' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ github.workflow }}-publish
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js 24
         uses: actions/setup-node@v4
@@ -79,16 +85,20 @@ jobs:
           check-latest: true
           cache: 'npm'
 
-      - name: Verify git tag matches package.json version
+      - name: Verify git tag matches package.json version (on v* tags)
         env:
           TAG_NAME: ${{ github.ref_name }}
         run: |
           PKG_VERSION="$(node --input-type=module -e "import { readFileSync } from 'node:fs'; process.stdout.write(JSON.parse(readFileSync('./package.json', 'utf8')).version);")"
-          EXPECTED_TAG="v${PKG_VERSION}"
-          if [ "${GITHUB_REF_NAME}" != "${EXPECTED_TAG}" ] || [ "${TAG_NAME}" != "${EXPECTED_TAG}" ]; then
-            echo "::error::Git tag '${GITHUB_REF_NAME}' does not match package.json version '${EXPECTED_TAG}'"
-            exit 1
-          fi
+          case "${GITHUB_REF}" in
+            refs/tags/v*)
+              EXPECTED_TAG="v${PKG_VERSION}"
+              if [ "${GITHUB_REF_NAME}" != "${EXPECTED_TAG}" ] || [ "${TAG_NAME}" != "${EXPECTED_TAG}" ]; then
+                echo "::error::Git tag '${GITHUB_REF_NAME}' does not match package.json version '${EXPECTED_TAG}'"
+                exit 1
+              fi
+              ;;
+          esac
 
       - name: Install dependencies
         run: npm ci
@@ -96,17 +106,53 @@ jobs:
       - name: Build dist
         run: npm run build
 
-      - name: Publish to npm with provenance
+      - name: Stage package on npm with provenance
+        shell: bash
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          if [ -n "${NPM_TOKEN:-}" ]; then
-            printf '//registry.npmjs.org/:_authToken=%s\n' "${NPM_TOKEN}" >> "${HOME}/.npmrc"
-            chmod 600 "${HOME}/.npmrc"
-          else
-            NPM_VER="$(npm --version | awk -F. '{ printf "%d%03d%03d", $1, $2, $3 }')"
-            if [ "${NPM_VER}" -lt 11005001 ]; then
-              npm install -g npm@latest
-            fi
+          PKG_VERSION="$(node --input-type=module -e "import { readFileSync } from 'node:fs'; process.stdout.write(JSON.parse(readFileSync('./package.json', 'utf8')).version);")"
+
+          LIVE_VER="$(npm view "ehab-encrypt@${PKG_VERSION}" version 2>/dev/null || true)"
+          if [ "${LIVE_VER}" = "${PKG_VERSION}" ]; then
+            echo "::notice::ehab-encrypt@${PKG_VERSION} is already published on npm — skipping stage."
+            exit 0
           fi
-          npm publish --provenance --access public
+
+          NPM_VER="$(npm --version | awk -F. '{ printf "%d%03d%03d", $1, $2, $3 }')"
+          if [ "${NPM_VER}" -lt 11015000 ]; then
+            npm install -g npm@latest
+          fi
+
+          if [ -n "${NPM_TOKEN:-}" ]; then
+            printf '\n//registry.npmjs.org/:_authToken=%s\n' "${NPM_TOKEN}" >> "${HOME}/.npmrc"
+            chmod 600 "${HOME}/.npmrc"
+          fi
+
+          STAGE_LOG="$(mktemp)"
+          set +e
+          npm stage publish --provenance --access public 2>&1 | tee "${STAGE_LOG}"
+          STAGE_EXIT="${PIPESTATUS[0]}"
+          set -e
+
+          if [ "${STAGE_EXIT}" -ne 0 ]; then
+            if grep -Fq "previously published versions: ${PKG_VERSION}" "${STAGE_LOG}" || grep -Eqi "already staged|version already exists" "${STAGE_LOG}"; then
+              echo "::notice::ehab-encrypt@${PKG_VERSION} is already staged on npm — awaiting 2FA approval."
+              rm -f "${STAGE_LOG}"
+              exit 0
+            fi
+            rm -f "${STAGE_LOG}"
+            exit "${STAGE_EXIT}"
+          fi
+
+          STAGE_ID="$(sed -n 's/.*(staged with id \([^)]*\)).*/\1/p' "${STAGE_LOG}" | tail -n 1)"
+          rm -f "${STAGE_LOG}"
+          {
+            echo "### Staged \`ehab-encrypt@${PKG_VERSION}\` on npm"
+            if [ -n "${STAGE_ID}" ]; then
+              echo "- **Stage ID:** \`${STAGE_ID}\`"
+              echo "- **Approve with 2FA:** \`npm stage approve ${STAGE_ID}\`"
+            else
+              echo "- **List & approve with 2FA:** \`npm stage list ehab-encrypt\` then \`npm stage approve <stage-id>\`"
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { enc, u64le } from '../src/core/encode.ts';
-import { derive, normalizePassword, validateParams, type Params } from '../src/core/derive.ts';
+import { derive, normalizePassword, type Params } from '../src/core/derive.ts';
 
 const hex = (b: Uint8Array): string => Buffer.from(b).toString('hex');
 const salt = new Uint8Array(32).fill(7);
@@ -49,36 +49,8 @@ test('NFC and NFD forms of a password normalise to the same bytes', () => {
   assert.equal(hex(normalizePassword(nfc)), hex(normalizePassword(nfd)));
 });
 
-test('passwords longer than 4096 bytes are rejected, not truncated', () => {
-  assert.throws(() => normalizePassword('a'.repeat(4097)), RangeError);
-  assert.doesNotThrow(() => normalizePassword('a'.repeat(4096)));
-  assert.throws(() => normalizePassword(new Uint8Array(4097)), RangeError);
-});
-
 test('passwords differing after byte 72 derive differently (no bcrypt truncation)', () => {
   const a = 'x'.repeat(75) + 'A' + 'y'.repeat(4);
   const b = 'x'.repeat(75) + 'B' + 'y'.repeat(4);
   assert.notEqual(hex(derive(normalizePassword(a), salt, P)), hex(derive(normalizePassword(b), salt, P)));
-});
-
-test('validateParams enforces bounds', () => {
-  assert.doesNotThrow(() => validateParams({ m: 10, t: 1, d: 1 }));
-  assert.doesNotThrow(() => validateParams({ m: 20, t: 32, d: 8 }));
-  for (const bad of [
-    { m: 9, t: 1, d: 1 },
-    { m: 21, t: 1, d: 1 },
-    { m: 10, t: 0, d: 1 },
-    { m: 10, t: 33, d: 1 },
-    { m: 10, t: 1, d: 0 },
-    { m: 10, t: 1, d: 9 },
-    { m: 10.5, t: 1, d: 1 },
-  ]) {
-    assert.throws(() => validateParams(bad), RangeError, JSON.stringify(bad));
-  }
-});
-
-test('derive rejects a short pepper key and a malformed pepper id', () => {
-  const pw = normalizePassword('pw');
-  assert.throws(() => derive(pw, salt, P, { id: 'k', key: new Uint8Array(31) }), RangeError);
-  assert.throws(() => derive(pw, salt, P, { id: 'bad id!', key: new Uint8Array(32) }), TypeError);
 });

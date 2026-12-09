@@ -5,7 +5,7 @@ Age. Their ideas shape the library's **structure, naming, testing discipline
 and documentation**. Its **security** comes from Balloon hashing's proof and
 from SHAKE256, not from the history; the two are kept separate on purpose.
 
-Full research notes: `D:\Coding\Github clones\khwarizmi-ibn-al-haytham-research\`
+Companion research monograph: `khwarizmi-ibn-al-haytham-research`
 (see `09-from-history-to-ehab-encrypt.md`).
 
 ## محمد بن موسى الخوارزمي — Muhammad ibn Musa al-Khwarizmi (c. 780 – c. 850)

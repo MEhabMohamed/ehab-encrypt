@@ -1,10 +1,4 @@
-import {
-  DIGEST_LEN,
-  PEPPER_ID_RE,
-  SALT_LEN,
-  validateParams,
-  type Params,
-} from './core/derive.ts';
+import { DIGEST_LEN, PEPPER_ID_RE, SALT_LEN, validateParams, type Params } from './core/params.ts';
 
 /** Parsed contents of an ehab-encrypt hash string. */
 export interface ParsedHash {
@@ -25,27 +19,25 @@ const toB64 = (b: Uint8Array): string => Buffer.from(b).toString('base64').repla
 function fromB64(s: string, len: number, what: string): Uint8Array {
   if (!B64_RE.test(s)) throw new TypeError(`invalid ${what} encoding`);
   const bytes = Buffer.from(s, 'base64');
-  // Reject non-canonical encodings (trailing bits) by re-encoding.
   if (bytes.length !== len || toB64(bytes) !== s) throw new TypeError(`${what} must be ${len} bytes`);
   return new Uint8Array(bytes);
 }
 
-/**
- * Serialises to `$ehab$v=1$m=<m>,t=<t>,d=<d>[,k=<pepperId>]$<salt>$<digest>`
- * (PHC string format, unpadded standard base64).
- */
+/** Serialises `$ehab$v=1$m=<m>,t=<t>,d=<d>[,k=<pepperId>]$<salt>$<digest>`. */
 export function formatHash(p: Params, salt: Uint8Array, digest: Uint8Array, pepperId?: string): string {
   validateParams(p);
-  if (pepperId !== undefined && !PEPPER_ID_RE.test(pepperId)) throw new TypeError('invalid pepper id');
+  if (!(salt instanceof Uint8Array) || salt.length !== SALT_LEN) throw new RangeError(`salt must be ${SALT_LEN} bytes`);
+  if (!(digest instanceof Uint8Array) || digest.length !== DIGEST_LEN) {
+    throw new RangeError(`digest must be ${DIGEST_LEN} bytes`);
+  }
+  if (pepperId !== undefined && (typeof pepperId !== 'string' || !PEPPER_ID_RE.test(pepperId))) {
+    throw new TypeError('invalid pepper id');
+  }
   const k = pepperId === undefined ? '' : `,k=${pepperId}`;
   return `${PREFIX}m=${p.m},t=${p.t},d=${p.d}${k}$${toB64(salt)}$${toB64(digest)}`;
 }
 
-/**
- * Parses and validates a hash string. Any malformation — including parameters
- * outside the allowed bounds, which could otherwise be used to force huge memory
- * allocations — throws TypeError before any work is done.
- */
+/** Parses and validates a hash string, rejecting out-of-bounds parameters before allocation. */
 export function parseHash(hash: string): ParsedHash {
   if (typeof hash !== 'string') throw new TypeError('hash must be a string');
   if (hash.length > MAX_HASH_LEN || !hash.startsWith(PREFIX)) throw new TypeError('not an ehab-encrypt v1 hash');
@@ -76,10 +68,7 @@ export function parseHash(hash: string): ParsedHash {
 
   const pepperId = seen.get('k');
   if (pepperId !== undefined && !PEPPER_ID_RE.test(pepperId)) throw new TypeError('invalid pepper id');
-
   const salt = fromB64(saltStr, SALT_LEN, 'salt');
   const digest = fromB64(digestStr, DIGEST_LEN, 'digest');
-  return pepperId === undefined
-    ? { version: 1, params, salt, digest }
-    : { version: 1, params, pepperId, salt, digest };
+  return pepperId === undefined ? { version: 1, params, salt, digest } : { version: 1, params, pepperId, salt, digest };
 }

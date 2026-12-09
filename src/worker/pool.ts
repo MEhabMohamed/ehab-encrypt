@@ -1,42 +1,10 @@
 import { Worker } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
+import { rebuildError, toError, WORKER_URL, type Job, type Pending, type Reply, type Slot } from './types.ts';
 
-/** A request handled by worker.ts. */
-export type Job =
-  | { readonly op: 'hash'; readonly password: string | Uint8Array; readonly options: unknown }
-  | { readonly op: 'compare'; readonly password: string | Uint8Array; readonly hash: string; readonly options: unknown };
+export type { Job, Reply } from './types.ts';
 
-/** Reply from worker.ts. */
-export type Reply =
-  | { readonly id: number; readonly ok: true; readonly value: string | boolean }
-  | { readonly id: number; readonly ok: false; readonly name: string; readonly message: string };
-
-interface Pending {
-  readonly id: number;
-  readonly job: Job;
-  readonly resolve: (v: string | boolean) => void;
-  readonly reject: (e: Error) => void;
-}
-
-interface Slot {
-  readonly worker: Worker;
-  current: Pending | undefined;
-}
-
-const ext = import.meta.url.endsWith('.ts') ? '.ts' : '.js';
-const WORKER_URL = new URL(`./worker${ext}`, import.meta.url);
-
-function rebuildError(name: string, message: string): Error {
-  if (name === 'TypeError') return new TypeError(message);
-  if (name === 'RangeError') return new RangeError(message);
-  return new Error(message);
-}
-
-/**
- * Small lazily-started pool of worker threads so async hashing never blocks the
- * event loop (bcrypt does the same on libuv's thread pool). Idle workers are
- * unref'd so they never keep the process alive.
- */
+/** Lazily-started pool of unref'd worker threads for non-blocking derivations. */
 export class WorkerPool {
   readonly #size: number;
   readonly #slots: Slot[] = [];
@@ -47,7 +15,7 @@ export class WorkerPool {
     this.#size = size;
   }
 
-  run(job: Job): Promise<string | boolean> {
+  run(job: Job): Promise<Uint8Array> {
     return new Promise((resolve, reject) => {
       this.#queue.push({ id: this.#nextId++, job, resolve, reject });
       this.#drain();
@@ -57,21 +25,30 @@ export class WorkerPool {
   #drain(): void {
     while (this.#queue.length > 0) {
       let slot = this.#slots.find((s) => s.current === undefined);
-      if (slot === undefined && this.#slots.length < this.#size) slot = this.#spawn();
+      if (slot === undefined && this.#slots.length < this.#size) {
+        try {
+          slot = this.#spawn();
+        } catch (e) {
+          this.#queue.shift()!.reject(toError(e));
+          continue;
+        }
+      }
       if (slot === undefined) return;
       const task = this.#queue.shift()!;
       slot.current = task;
       slot.worker.ref();
-      slot.worker.postMessage({ id: task.id, ...task.job });
+      try {
+        slot.worker.postMessage({ id: task.id, ...task.job });
+      } catch (e) {
+        slot.current = undefined;
+        slot.worker.unref();
+        task.reject(toError(e));
+      }
     }
   }
 
   #spawn(): Slot {
-    const worker = new Worker(WORKER_URL, {
-      // The worker only loads this package and Node built-ins, so it needs none
-      // of the host's CLI flags; inheriting them breaks e.g. `--input-type`.
-      execArgv: [],
-    });
+    const worker = new Worker(WORKER_URL, { execArgv: [] });
     const slot: Slot = { worker, current: undefined };
     worker.unref();
     worker.on('message', (reply: Reply) => {
@@ -86,12 +63,14 @@ export class WorkerPool {
     const fail = (err: Error): void => {
       const i = this.#slots.indexOf(slot);
       if (i >= 0) this.#slots.splice(i, 1);
+      worker.unref();
       const task = slot.current;
       slot.current = undefined;
       task?.reject(err);
       this.#drain();
     };
     worker.on('error', fail);
+    worker.on('messageerror', fail);
     worker.on('exit', (code) => fail(new Error(`ehab-encrypt worker exited with code ${code}`)));
     this.#slots.push(slot);
     return slot;

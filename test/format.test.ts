@@ -55,6 +55,18 @@ test('parseHash rejects malformed strings with TypeError', () => {
   for (const s of bad) assert.throws(() => parseHash(s), TypeError, s);
 });
 
+test('parseHash accepts reordered parameters and rejects non-canonical base64 bits', () => {
+  const S = b64(salt);
+  const D = b64(digest);
+  const reordered = parseHash(`$ehab$v=1$d=3,t=2,m=12$${S}$${D}`);
+  assert.deepEqual(reordered.params, { m: 12, t: 2, d: 3 });
+  // 32 bytes -> 43 base64 chars (258 bits; bottom 2 bits of char 43 must be 0).
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const lastIdx = chars.indexOf(S.at(-1)!);
+  const nonCanonicalSalt = S.slice(0, -1) + chars[lastIdx ^ 1]!;
+  assert.throws(() => parseHash(`$ehab$v=1$m=12,t=2,d=3$${nonCanonicalSalt}$${D}`), TypeError);
+});
+
 test('parseHash rejects non-strings', () => {
   assert.throws(() => parseHash(undefined as unknown as string), TypeError);
   assert.throws(() => parseHash('x'.repeat(10_000)), TypeError);

@@ -1,23 +1,31 @@
 /**
  * ehab-encrypt — memory-hard, post-quantum-minded password hashing.
- *
  * Balloon hashing over SHAKE256 with a bcrypt-style API.
  */
-import { parseHash } from './format.ts';
-import { resolveHashOptions, type CompareOptions, type HashOptions } from './options.ts';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { normalizePassword, SALT_LEN } from './core/params.ts';
+import { formatHash, parseHash } from './format.ts';
+import { resolveComparePepper, resolveHashOptions, type CompareOptions, type HashOptions } from './options.ts';
 import { WorkerPool } from './worker/pool.ts';
 
 export { hashSync, compareSync } from './sync.ts';
 export { DEFAULTS, type HashOptions, type CompareOptions } from './options.ts';
 export { calibrate, type CalibrateOptions, type CalibrateResult } from './calibrate.ts';
-export type { Params, Pepper } from './core/derive.ts';
+export type { Params, Pepper } from './core/params.ts';
 
 let pool: WorkerPool | undefined;
 const getPool = (): WorkerPool => (pool ??= new WorkerPool());
 
-/** Hashes a password on a worker thread. Resolves to the storable hash string. */
+/** Hashes a password on a worker thread. Validates inputs on the main thread first. */
 export async function hash(password: string | Uint8Array, options?: HashOptions): Promise<string> {
-  return (await getPool().run({ op: 'hash', password, options })) as string;
+  const pw = normalizePassword(password);
+  const { params, pepper } = resolveHashOptions(options);
+  const salt = new Uint8Array(randomBytes(SALT_LEN));
+  const job = pepper === undefined
+    ? { op: 'derive' as const, password: pw, salt, params }
+    : { op: 'derive' as const, password: pw, salt, params, pepper };
+  const digest = await getPool().run(job);
+  return formatHash(params, salt, digest, pepper?.id);
 }
 
 /**
@@ -29,7 +37,14 @@ export async function compare(
   hash: string,
   options?: CompareOptions,
 ): Promise<boolean> {
-  return (await getPool().run({ op: 'compare', password, hash, options })) as boolean;
+  const pw = normalizePassword(password);
+  const parsed = parseHash(hash);
+  const pepper = resolveComparePepper(parsed.pepperId, options);
+  const job = pepper === undefined
+    ? { op: 'derive' as const, password: pw, salt: parsed.salt, params: parsed.params }
+    : { op: 'derive' as const, password: pw, salt: parsed.salt, params: parsed.params, pepper };
+  const candidate = await getPool().run(job);
+  return timingSafeEqual(candidate, parsed.digest);
 }
 
 /** Cost parameters stored in a hash (like `bcrypt.getRounds`). */
@@ -47,10 +62,7 @@ export function getParams(hash: string): HashInfo {
   return pepperId === undefined ? { version, ...params } : { version, ...params, pepperId };
 }
 
-/**
- * True when the stored hash is weaker than the target options (or DEFAULTS), or
- * when its pepper id differs from the target pepper. Re-hash on next login.
- */
+/** True when the stored hash is weaker than target options/DEFAULTS or uses an older pepper id. */
 export function needsRehash(hash: string, options?: HashOptions): boolean {
   const { params, pepperId } = parseHash(hash);
   const target = resolveHashOptions(options);

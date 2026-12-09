@@ -3,7 +3,7 @@ import { derive, LIMITS, SALT_LEN, validateParams, type Params } from './core/de
 import { DEFAULTS } from './options.ts';
 
 export interface CalibrateOptions {
-  /** Desired upper bound for one hash, in milliseconds. */
+  /** Desired upper bound for one hash, in milliseconds (finite positive number). */
   readonly targetMs: number;
   /** Time cost to hold fixed while searching memory cost (default DEFAULTS.t). */
   readonly t?: number;
@@ -20,11 +20,13 @@ export interface CalibrateResult extends Params {
  * Ibn al-Haytham's rule: measure, don't assume. Runs real derivations on this
  * machine, doubling memory until the next step would exceed `targetMs`, and
  * returns the largest memory cost that fits (never below the minimum m = 10).
- * Run it once at deploy time, not per request.
  */
 export function calibrate(options: CalibrateOptions): CalibrateResult {
+  if (options === null || typeof options !== 'object') throw new TypeError('options must be an object');
   const { targetMs } = options;
-  if (typeof targetMs !== 'number' || !(targetMs > 0)) throw new RangeError('targetMs must be a positive number');
+  if (typeof targetMs !== 'number' || !Number.isFinite(targetMs) || targetMs <= 0) {
+    throw new RangeError('targetMs must be a finite positive number');
+  }
   const t = options.t ?? DEFAULTS.t;
   const d = options.d ?? DEFAULTS.d;
   const pw = new Uint8Array(16);
@@ -39,7 +41,7 @@ export function calibrate(options: CalibrateOptions): CalibrateResult {
     const ms = performance.now() - start;
     if (best !== undefined && ms > targetMs) break;
     best = { m, t, d, ms };
-    if (ms > targetMs) break; // even the minimum exceeds the target
+    if (ms > targetMs) break;
   }
   return best!;
 }

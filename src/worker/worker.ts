@@ -1,22 +1,25 @@
 import { parentPort } from 'node:worker_threads';
-import { compareSync, hashSync } from '../sync.ts';
-import type { CompareOptions, HashOptions } from '../options.ts';
-import type { Job, Reply } from './pool.ts';
+import { derive } from '../core/derive.ts';
+import type { Job, Reply } from './types.ts';
 
 if (parentPort === null) throw new Error('ehab-encrypt worker must run inside worker_threads');
 const port = parentPort;
 
 port.on('message', (msg: Job & { id: number }) => {
+  if (msg.op !== 'derive') {
+    process.exit(1);
+  }
   let reply: Reply;
   try {
-    const value =
-      msg.op === 'hash'
-        ? hashSync(msg.password, msg.options as HashOptions | undefined)
-        : compareSync(msg.password, msg.hash, (msg.options ?? {}) as CompareOptions);
+    const value = derive(msg.password, msg.salt, msg.params, msg.pepper);
     reply = { id: msg.id, ok: true, value };
   } catch (e) {
     const err = e instanceof Error ? e : new Error(String(e));
     reply = { id: msg.id, ok: false, name: err.name, message: err.message };
   }
   port.postMessage(reply);
+});
+
+port.on('messageerror', () => {
+  process.exit(1);
 });

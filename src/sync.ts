@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { derive, normalizePassword, SALT_LEN, type Pepper } from './core/derive.ts';
+import { derive, normalizePassword, SALT_LEN } from './core/derive.ts';
 import { formatHash, parseHash } from './format.ts';
-import { resolveHashOptions, type CompareOptions, type HashOptions } from './options.ts';
+import { resolveComparePepper, resolveHashOptions, type CompareOptions, type HashOptions } from './options.ts';
 
 /** Hashes a password synchronously (blocks the calling thread). */
 export function hashSync(password: string | Uint8Array, options?: HashOptions): string {
@@ -20,13 +20,7 @@ export function hashSync(password: string | Uint8Array, options?: HashOptions): 
 export function compareSync(password: string | Uint8Array, hash: string, options: CompareOptions = {}): boolean {
   const pw = normalizePassword(password);
   const parsed = parseHash(hash);
-  let pepper: Pepper | undefined;
-  if (parsed.pepperId !== undefined) {
-    const peppers = options.peppers ?? {};
-    const key = Object.hasOwn(peppers, parsed.pepperId) ? peppers[parsed.pepperId] : undefined;
-    if (key === undefined) throw new Error(`hash requires pepper "${parsed.pepperId}" but no key was supplied`);
-    pepper = { id: parsed.pepperId, key };
-  }
+  const pepper = resolveComparePepper(parsed.pepperId, options);
   const candidate = derive(pw, parsed.salt, parsed.params, pepper);
   return timingSafeEqual(candidate, parsed.digest);
 }

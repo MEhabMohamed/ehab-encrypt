@@ -1,0 +1,112 @@
+name: CI & Publish
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ['22', '24']
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js ${{ matrix.node }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          check-latest: true
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Run test suite
+        run: npm test
+
+      - name: Build dist
+        run: npm run build
+
+      - name: Smoke-test compiled dist/index.js
+        shell: bash
+        run: |
+          node --input-type=module -e "
+            import assert from 'node:assert/strict';
+            import { hash, compare, hashSync, compareSync } from './dist/index.js';
+            const hs = hashSync('smoke-sync', { m: 10, t: 1, d: 1 });
+            assert.equal(compareSync('smoke-sync', hs), true);
+            const ha = await hash('smoke-async', { m: 10, t: 1, d: 1 });
+            assert.equal(await compare('smoke-async', ha), true);
+          "
+
+      - name: Verify npm package tarball contents
+        run: npm pack --dry-run
+
+  publish:
+    name: Publish to npm
+    needs: test
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          check-latest: true
+          cache: 'npm'
+
+      - name: Verify git tag matches package.json version
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          PKG_VERSION="$(node --input-type=module -e "import { readFileSync } from 'node:fs'; process.stdout.write(JSON.parse(readFileSync('./package.json', 'utf8')).version);")"
+          EXPECTED_TAG="v${PKG_VERSION}"
+          if [ "${GITHUB_REF_NAME}" != "${EXPECTED_TAG}" ] || [ "${TAG_NAME}" != "${EXPECTED_TAG}" ]; then
+            echo "::error::Git tag '${GITHUB_REF_NAME}' does not match package.json version '${EXPECTED_TAG}'"
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build dist
+        run: npm run build
+
+      - name: Publish to npm with provenance
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "${NPM_TOKEN:-}" ]; then
+            printf '//registry.npmjs.org/:_authToken=%s\n' "${NPM_TOKEN}" >> "${HOME}/.npmrc"
+            chmod 600 "${HOME}/.npmrc"
+          else
+            NPM_VER="$(npm --version | awk -F. '{ printf "%d%03d%03d", $1, $2, $3 }')"
+            if [ "${NPM_VER}" -lt 11005001 ]; then
+              npm install -g npm@latest
+            fi
+          fi
+          npm publish --provenance --access public

@@ -38,5 +38,15 @@ test('publish.yml publish job gates on v* tags, checks version, and supports OID
   assert.equal(publishSection.includes('registry-url'), false, 'avoid setup-node injecting empty NODE_AUTH_TOKEN');
   assert.ok(publishSection.includes('GITHUB_REF_NAME'), 'must verify pushed tag matches package.json version');
   assert.ok(publishSection.includes('if [ -n "${NPM_TOKEN:-}" ]'), 'must only configure _authToken when NPM_TOKEN is set');
+  assert.ok(publishSection.includes('11005001'), 'must guard npm >= 11.5.1 for secretless OIDC');
   assert.ok(publishSection.includes('npm publish --provenance --access public'));
+});
+
+test('package.json defines repository.url matching GitHub remote for npm --provenance', () => {
+  const pkgUrl = new URL('../package.json', import.meta.url);
+  const pkg = JSON.parse(readFileSync(pkgUrl, 'utf8')) as { repository?: { type?: string; url?: string } };
+  assert.deepEqual(pkg.repository, {
+    type: 'git',
+    url: 'git+https://github.com/MEhabMohamed/ehab-encrypt.git',
+  });
 });

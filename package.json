@@ -43,6 +43,10 @@
   ],
   "author": "Mohamed Ehab",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MEhabMohamed/ehab-encrypt.git"
+  },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "bcrypt": "^6.0.0",

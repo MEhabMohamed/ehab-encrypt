@@ -52,9 +52,6 @@ git clone https://github.com/<your-org>/ehab-encrypt.git
 cd ehab-encrypt
 npm install
 npm run build
-
-# Link or install into another project on your machine:
-npm install "D:/Coding/Github clones/ehab-encrypt"
 ```
 
 ### Importing (ESM & CommonJS)

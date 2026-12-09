@@ -136,7 +136,8 @@ jobs:
           set -e
 
           if [ "${STAGE_EXIT}" -ne 0 ]; then
-            if grep -Fq "previously published versions: ${PKG_VERSION}" "${STAGE_LOG}" || grep -Eqi "already staged|version already exists" "${STAGE_LOG}"; then
+            if grep -Fq "previously published versions: ${PKG_VERSION}" "${STAGE_LOG}" \
+              || grep -Eqi "already staged|previously staged|version already exists|EPUBLISHCONFLICT|(code |ERR! )E409|409 Conflict - POST .*/-/stage/package/" "${STAGE_LOG}"; then
               echo "::notice::ehab-encrypt@${PKG_VERSION} is already staged on npm — awaiting 2FA approval."
               rm -f "${STAGE_LOG}"
               exit 0
